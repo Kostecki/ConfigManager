@@ -11,7 +11,7 @@ export const meta: MetaFunction = () => {
 };
 
 export async function loader() {
-	const projects = await getProjects(true);
+	const projects = await getProjects();
 
 	return { projects };
 }

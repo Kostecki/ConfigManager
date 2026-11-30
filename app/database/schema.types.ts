@@ -8,7 +8,8 @@ export type InsertProjects = InferInsertModel<typeof projects>;
 // Full Project (with related data)
 export type SelectProjectsFull = SelectProjects & {
   keyValuePairs: SelectKeyValuePairs[];
-  voltages: SelectVoltages[];
+  /** Time of the latest voltage reading, for battery projects */
+  latestVoltageAt: string | null;
 };
 
 // KeyValuePairs Types

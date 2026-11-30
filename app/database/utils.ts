@@ -1,8 +1,8 @@
 import {
   and,
   asc,
-  desc,
   eq,
+  max,
   notInArray,
   type InferInsertModel,
 } from "drizzle-orm";
@@ -15,30 +15,32 @@ import { keyValuePairs, projects, voltages } from "./schema.server";
 import type {
   InsertProjects,
   InsertVoltages,
-  SelectProjects,
   SelectProjectsFull,
 } from "./schema.types";
 
-export const getProjects = async (
-  full: boolean
-): Promise<SelectProjects[] | SelectProjectsFull[]> => {
+export const getProjects = async (): Promise<SelectProjectsFull[]> => {
   try {
     const allProjects = await db.select().from(projects);
-
-    if (!full) return allProjects;
-
     const allKeyValuePairs = await db
       .select()
       .from(keyValuePairs)
       .orderBy(asc(keyValuePairs.id));
-    const allVoltages = await db.select().from(voltages);
+    const latestVoltages = await db
+      .select({
+        projectId: voltages.projectId,
+        createdAt: max(voltages.createdAt),
+      })
+      .from(voltages)
+      .groupBy(voltages.projectId);
 
     return allProjects.map((project) => ({
       ...project,
       keyValuePairs: allKeyValuePairs.filter(
         (kv) => kv.projectId === project.id
       ),
-      voltages: allVoltages.filter((v) => v.projectId === project.id),
+      latestVoltageAt:
+        latestVoltages.find((v) => v.projectId === project.id)?.createdAt ??
+        null,
     }));
   } catch (error) {
     console.error("Error fetching projects:", error);
@@ -211,7 +213,7 @@ export const getVoltageReadings = async (projectId: number) => {
       .select()
       .from(voltages)
       .where(eq(voltages.projectId, projectId))
-      .orderBy(desc(voltages.createdAt));
+      .orderBy(asc(voltages.createdAt));
 
     return voltagesData;
   } catch (error) {

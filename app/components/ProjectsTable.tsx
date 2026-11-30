@@ -24,13 +24,10 @@ import EditProject from "./EditProject";
 import KeyValuesForm from "./KeyValuesForm";
 import VoltageGraph from "./VoltageGraph";
 
-import type {
-	SelectProjects,
-	SelectProjectsFull,
-} from "~/database/schema.types";
+import type { SelectProjectsFull } from "~/database/schema.types";
 
 type InputProps = {
-	projects: SelectProjects[] | SelectProjectsFull[];
+	projects: SelectProjectsFull[];
 };
 
 export default function ProjectsTable({ projects }: InputProps) {
@@ -51,11 +48,9 @@ export default function ProjectsTable({ projects }: InputProps) {
 		const { id, batteryProject, name, repoLink } = project;
 		const isBatteryProject = Boolean(batteryProject);
 
-		let lastSeen = project.lastSeen;
-		if (batteryProject && "voltages" in project) {
-			const full = project as SelectProjectsFull;
-			lastSeen = full.voltages.at(-1)?.createdAt ?? lastSeen;
-		}
+		const lastSeen = batteryProject
+			? (project.latestVoltageAt ?? project.lastSeen)
+			: project.lastSeen;
 
 		return [
 			<Table.Tr
@@ -145,7 +140,10 @@ export default function ProjectsTable({ projects }: InputProps) {
 							</Tabs.Panel>
 							{isBatteryProject && (
 								<Tabs.Panel value="voltage" pt="sm">
-									<VoltageGraph project={project} />
+									{/* Fetches its readings, so only mount it when shown */}
+									{openRow === id && activeTab === "voltage" && (
+										<VoltageGraph project={project} />
+									)}
 								</Tabs.Panel>
 							)}
 

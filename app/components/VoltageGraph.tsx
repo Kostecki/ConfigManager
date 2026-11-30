@@ -1,12 +1,14 @@
 import { LineChart } from "@mantine/charts";
-import type {
-	SelectProjects,
-	SelectProjectsFull,
-} from "~/database/schema.types";
+import { Center, Loader, Text } from "@mantine/core";
+import { useEffect } from "react";
+import { useFetcher } from "react-router";
+
+import type { SelectProjectsFull } from "~/database/schema.types";
+import type { loader as voltagesLoader } from "~/routes/api/voltages/index";
 import dayjs from "~/utils/dayjs";
 
 type InputProps = {
-	project: SelectProjects | SelectProjectsFull;
+	project: SelectProjectsFull;
 };
 
 function roundTo(num: number, decimals = 3) {
@@ -17,9 +19,32 @@ function roundTo(num: number, decimals = 3) {
 const defaultLowVoltageThreshold = "3.2";
 
 export default function VoltageGraph({ project }: InputProps) {
-	if (!("voltages" in project) || !project.voltages) {
-		console.warn("No voltages found in project:", project);
-		return null;
+	const fetcher = useFetcher<typeof voltagesLoader>();
+	const { load } = fetcher;
+
+	useEffect(() => {
+		load(`/api/voltages/${project.id}`);
+	}, [load, project.id]);
+
+	if (!Array.isArray(fetcher.data)) {
+		return (
+			<Center h={400} my="lg">
+				{fetcher.data === undefined ? (
+					<Loader />
+				) : (
+					<Text c="dimmed">Couldn't load voltage readings.</Text>
+				)}
+			</Center>
+		);
+	}
+
+	const voltages = fetcher.data;
+	if (voltages.length === 0) {
+		return (
+			<Center h={400} my="lg">
+				<Text c="dimmed">No voltage readings yet.</Text>
+			</Center>
+		);
 	}
 
 	const lowVoltageThreshold = Number.parseFloat(
@@ -27,7 +52,6 @@ export default function VoltageGraph({ project }: InputProps) {
 			?.value || defaultLowVoltageThreshold,
 	);
 
-	const voltages = project.voltages;
 	const latestReading = voltages[voltages.length - 1];
 
 	const downsampledVoltages = voltages
