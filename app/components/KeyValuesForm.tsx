@@ -70,7 +70,10 @@ const SCALAR_TYPE_OPTIONS = TYPE_OPTIONS.filter((o) => o.value !== "object");
 
 const LABEL_OFFSET = 22;
 
-const uid = () => crypto.randomUUID();
+// React keys for form rows; only need to be unique within the page.
+// Not crypto.randomUUID(): browsers only provide it on HTTPS or localhost.
+let nextUid = 0;
+const uid = () => `field-${++nextUid}`;
 
 const toFormField = (kv: SelectKeyValuePairs): FormField => ({
 	uid: uid(),
