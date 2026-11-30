@@ -13,3 +13,7 @@ app/database/data.db
 .claude
 .DS_Store
 README.md
+
+# Tests aren't part of the image; leaving them out keeps test edits from busting the build cache
+**/*.test.ts
+vitest.config.ts
