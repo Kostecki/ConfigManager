@@ -1,10 +1,18 @@
-import { eq, desc, type InferInsertModel } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  notInArray,
+  type InferInsertModel,
+} from "drizzle-orm";
+
+import type { FieldInput } from "~/utils/config-values";
 
 import { db } from "./config.server";
 import { keyValuePairs, projects, voltages } from "./schema.server";
 
 import type {
-  InsertKeyValuePairs,
   InsertProjects,
   InsertVoltages,
   SelectProjects,
@@ -19,7 +27,10 @@ export const getProjects = async (
 
     if (!full) return allProjects;
 
-    const allKeyValuePairs = await db.select().from(keyValuePairs);
+    const allKeyValuePairs = await db
+      .select()
+      .from(keyValuePairs)
+      .orderBy(asc(keyValuePairs.id));
     const allVoltages = await db.select().from(voltages);
 
     return allProjects.map((project) => ({
@@ -101,7 +112,8 @@ export const getKeyValuePairs = async (projectId: number) => {
     const kvPairs = await db
       .select()
       .from(keyValuePairs)
-      .where(eq(keyValuePairs.projectId, projectId));
+      .where(eq(keyValuePairs.projectId, projectId))
+      .orderBy(asc(keyValuePairs.id));
 
     return kvPairs;
   } catch (error) {
@@ -110,39 +122,70 @@ export const getKeyValuePairs = async (projectId: number) => {
   }
 };
 
-export const createKeyValuePair = async (kv: InsertKeyValuePairs) => {
+export const saveKeyValuePairs = (projectId: number, fields: FieldInput[]) => {
   try {
-    await db.insert(keyValuePairs).values(kv);
+    const rows = db.transaction((tx) => {
+      const keepIds = fields.flatMap((f) => (f.id ? [f.id] : []));
+
+      tx.delete(keyValuePairs)
+        .where(
+          and(
+            eq(keyValuePairs.projectId, projectId),
+            notInArray(keyValuePairs.id, keepIds)
+          )
+        )
+        .run();
+
+      for (const { id, ...field } of fields) {
+        const data = {
+          label: field.label,
+          key: field.key.trim(),
+          type: field.type,
+          value: field.value,
+          enabled: field.enabled,
+          secret: field.secret,
+        };
+
+        const updated = id
+          ? tx
+              .update(keyValuePairs)
+              .set(data)
+              .where(
+                and(
+                  eq(keyValuePairs.id, id),
+                  eq(keyValuePairs.projectId, projectId)
+                )
+              )
+              .run().changes
+          : 0;
+
+        // New field, or its row is gone (deleted elsewhere / other project)
+        if (updated === 0) {
+          tx.insert(keyValuePairs)
+            .values({ ...data, projectId })
+            .run();
+        }
+      }
+
+      return tx
+        .select()
+        .from(keyValuePairs)
+        .where(eq(keyValuePairs.projectId, projectId))
+        .orderBy(asc(keyValuePairs.id))
+        .all();
+    });
 
     return {
-      status: "success",
-      message: "Key-value pair created successfully.",
+      status: "success" as const,
+      message: "Changes saved successfully.",
+      rows,
     };
   } catch (error) {
-    console.error("Error creating key-value pair:", error);
-    return { status: "error", message: "Failed to create key-value pair." };
-  }
-};
-
-type KeyValueUpdate = Partial<InferInsertModel<typeof keyValuePairs>> & {
-  id: number;
-};
-export const editKeyValuePair = async (kvUpdate: KeyValueUpdate) => {
-  const { id, ...updateData } = kvUpdate;
-
-  try {
-    await db
-      .update(keyValuePairs)
-      .set(updateData)
-      .where(eq(keyValuePairs.id, id));
-
+    console.error("Error saving key-value pairs:", error);
     return {
-      status: "success",
-      message: "Key-value pair updated successfully.",
+      status: "error" as const,
+      message: "Failed to save key-value pairs.",
     };
-  } catch (error) {
-    console.error("Error updating key-value pair:", error);
-    return { status: "error", message: "Failed to update key-value pair." };
   }
 };
 

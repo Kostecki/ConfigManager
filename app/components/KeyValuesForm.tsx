@@ -4,51 +4,185 @@ import {
 	Button,
 	Flex,
 	Group,
+	NumberInput,
 	PasswordInput,
+	Select,
+	Stack,
 	Switch,
+	Text,
 	TextInput,
+	Tooltip,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
-import { IconPlus, IconRestore, IconX } from "@tabler/icons-react";
+import {
+	IconLock,
+	IconLockOpen,
+	IconPlus,
+	IconRestore,
+	IconX,
+} from "@tabler/icons-react";
 import { useState } from "react";
+import { useRevalidator } from "react-router";
 
 import type {
+	SelectKeyValuePairs,
 	SelectProjects,
 	SelectProjectsFull,
 } from "~/database/schema.types";
+import {
+	defaultValue,
+	type FieldError,
+	type FieldInput,
+	parseSubFields,
+	type ScalarType,
+	type SubField,
+	type ValueType,
+	validateFields,
+} from "~/utils/config-values";
 
 type InputProps = {
 	project: SelectProjects | SelectProjectsFull;
 };
 
-type FieldValue = {
+type FormSubField = SubField & { uid: string };
+
+type FormField = {
+	uid: string;
 	id?: number;
 	label: string;
 	key: string;
+	type: ValueType;
+	/** Scalar value; unused for `object`, whose value lives in `children`. */
 	value: string;
+	secret: boolean;
 	enabled: boolean;
 	markedForDeletion: boolean;
+	children: FormSubField[];
 };
+
+const TYPE_OPTIONS: { value: ValueType; label: string }[] = [
+	{ value: "string", label: "Text" },
+	{ value: "number", label: "Number" },
+	{ value: "boolean", label: "Boolean" },
+	{ value: "object", label: "Object" },
+];
+const SCALAR_TYPE_OPTIONS = TYPE_OPTIONS.filter((o) => o.value !== "object");
+
+const LABEL_OFFSET = 22;
+
+const uid = () => crypto.randomUUID();
+
+const toFormField = (kv: SelectKeyValuePairs): FormField => ({
+	uid: uid(),
+	id: kv.id,
+	label: kv.label,
+	key: kv.key,
+	type: kv.type,
+	value: kv.type === "object" ? "" : kv.value,
+	secret: kv.secret,
+	enabled: kv.enabled ?? false,
+	markedForDeletion: false,
+	children:
+		kv.type === "object"
+			? (parseSubFields(kv.value) ?? []).map((sub) => ({ ...sub, uid: uid() }))
+			: [],
+});
+
+const toFieldInput = (f: FormField): FieldInput => ({
+	id: f.id,
+	label: f.label,
+	key: f.key,
+	type: f.type,
+	value:
+		f.type === "object"
+			? JSON.stringify(
+					f.children.map(({ key, type, value }) => ({ key, type, value })),
+				)
+			: f.value,
+	enabled: f.enabled,
+	secret: f.type === "string" && f.secret,
+});
+
+type ScalarInputProps = {
+	type: ScalarType;
+	value: string;
+	secret?: boolean;
+	label?: string;
+	placeholder?: string;
+	disabled: boolean;
+	error?: React.ReactNode;
+	onChange: (value: string) => void;
+};
+
+function ScalarInput({
+	type,
+	value,
+	secret,
+	label,
+	placeholder = "Value",
+	disabled,
+	error,
+	onChange,
+}: ScalarInputProps) {
+	if (type === "number") {
+		return (
+			<NumberInput
+				label={label}
+				placeholder={placeholder}
+				disabled={disabled}
+				error={error}
+				value={value}
+				onChange={(v) => onChange(String(v))}
+				style={{ flex: 1 }}
+			/>
+		);
+	}
+
+	if (type === "boolean") {
+		return (
+			<Stack gap={4} style={{ flex: 1 }}>
+				{label && (
+					<Text size="sm" fw={500}>
+						{label}
+					</Text>
+				)}
+				<Flex h={36} align="center">
+					<Switch
+						disabled={disabled}
+						checked={value === "true"}
+						onChange={(e) => onChange(String(e.currentTarget.checked))}
+						label={value === "true" ? "true" : "false"}
+					/>
+				</Flex>
+			</Stack>
+		);
+	}
+
+	const Input = secret ? PasswordInput : TextInput;
+	return (
+		<Input
+			label={label}
+			placeholder={placeholder}
+			disabled={disabled}
+			error={error}
+			value={value}
+			onChange={(e) => onChange(e.currentTarget.value)}
+			style={{ flex: 1 }}
+		/>
+	);
+}
 
 export default function KeyValuesForm({ project }: InputProps) {
 	const [loading, setLoading] = useState(false);
+	const { revalidate } = useRevalidator();
 
 	const keyValuePairs =
 		"keyValuePairs" in project ? project.keyValuePairs : undefined;
 
-	const form = useForm({
+	const form = useForm<{ fields: FormField[] }>({
 		initialValues: {
-			fields: (keyValuePairs ?? []).map(
-				(kv): FieldValue => ({
-					id: kv.id,
-					label: kv.label,
-					key: kv.key,
-					value: kv.value,
-					enabled: kv.enabled ?? false,
-					markedForDeletion: false,
-				}),
-			),
+			fields: (keyValuePairs ?? []).map(toFormField),
 		},
 	});
 
@@ -59,105 +193,108 @@ export default function KeyValuesForm({ project }: InputProps) {
 
 	const addField = () => {
 		form.insertListItem("fields", {
+			uid: uid(),
 			label: "",
 			key: "",
+			type: "string",
 			value: "",
+			secret: false,
 			enabled: true,
 			markedForDeletion: false,
-		});
+			children: [],
+		} satisfies FormField);
 	};
 
 	const removeField = (index: number) => {
-		const field = form.values.fields[index];
-
-		if (field.id) {
-			// Mark for deletion
+		if (form.values.fields[index].id) {
 			form.setFieldValue(`fields.${index}.markedForDeletion`, true);
 		} else {
-			// Just remove it
 			form.removeListItem("fields", index);
 		}
 	};
 
-	const restoreField = (index: number) => {
-		form.setFieldValue(`fields.${index}.markedForDeletion`, false);
+	const changeType = (index: number, type: ValueType) => {
+		const field = form.values.fields[index];
+		form.setFieldValue(`fields.${index}`, {
+			...field,
+			type,
+			value: type === "object" ? "" : defaultValue(type),
+			secret: type === "string" && field.secret,
+			children: [],
+		});
+	};
+
+	const addSubField = (index: number) => {
+		form.insertListItem(`fields.${index}.children`, {
+			uid: uid(),
+			key: "",
+			type: "string",
+			value: "",
+		} satisfies FormSubField);
+	};
+
+	const changeSubType = (index: number, subIndex: number, type: ScalarType) => {
+		const path = `fields.${index}.children.${subIndex}`;
+		const sub = form.values.fields[index].children[subIndex];
+		form.setFieldValue(path, { ...sub, type, value: defaultValue(type) });
+	};
+
+	const showErrors = (errors: FieldError[], formIndices: number[]) => {
+		const formErrors: Record<string, string> = {};
+		for (const e of errors) {
+			const base = `fields.${formIndices[e.index]}`;
+			const path =
+				e.subIndex === undefined
+					? `${base}.${e.path}`
+					: `${base}.children.${e.subIndex}.${e.path}`;
+			formErrors[path] = e.message;
+		}
+		form.setErrors(formErrors);
 	};
 
 	const handleSubmit = async () => {
+		const formIndices: number[] = [];
+		const payload: FieldInput[] = [];
+		form.values.fields.forEach((f, i) => {
+			if (f.markedForDeletion) return;
+			formIndices.push(i);
+			payload.push(toFieldInput(f));
+		});
+
+		const errors = validateFields(payload);
+		if (errors.length > 0) {
+			showErrors(errors, formIndices);
+			return;
+		}
+
 		setLoading(true);
-
-		const { fields } = form.values;
-
-		const toCreate = fields.filter((f) => !f.id && !f.markedForDeletion);
-		const toEdit = fields.filter((f) => f.id && !f.markedForDeletion);
-		const toDelete = fields.filter((f) => f.id && f.markedForDeletion);
-
 		try {
-			// Create new key-value pairs
-			await Promise.all(
-				toCreate.map((f) =>
-					fetch("/api/kv", {
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({ ...f, projectId: project.id }),
-					}).then((res) => {
-						if (!res.ok) throw new Error("Failed to create key-value pair");
-						return res.json();
-					}),
-				),
-			);
+			const res = await fetch(`/api/projects/${project.id}/config`, {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ fields: payload }),
+			});
+			const result = await res.json();
 
-			// Edit existing key-value pairs
-			await Promise.all(
-				toEdit.map((f) =>
-					fetch(`/api/kv/${f.id}`, {
-						method: "PUT",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({
-							label: f.label,
-							key: f.key,
-							value: f.value,
-							enabled: f.enabled,
-						}),
-					}).then((res) => {
-						if (!res.ok) throw new Error("Failed to edit key-value pair");
-						return res.json();
-					}),
-				),
-			);
+			if (!res.ok || result.status !== "success") {
+				if (result.errors) showErrors(result.errors, formIndices);
+				throw new Error(result.message ?? "Failed to save config");
+			}
 
-			// Delete marked key-value pairs
-			await Promise.all(
-				toDelete.map((f) =>
-					fetch(`/api/kv/${f.id}`, {
-						method: "DELETE",
-					}).then((res) => {
-						if (!res.ok) throw new Error("Failed to delete key-value pair");
-						return res.json();
-					}),
-				),
-			);
-
-			// Remove deleted rows from form state:
-			const remainingFields = form.values.fields.filter(
-				(f) => !f.markedForDeletion,
-			);
-			form.setFieldValue("fields", remainingFields);
+			form.setValues({
+				fields: (result.rows as SelectKeyValuePairs[]).map(toFormField),
+			});
+			form.resetDirty();
+			revalidate();
 
 			notifications.show({
 				message: "Changes saved successfully!",
 				color: "green",
 			});
-
-			setLoading(false);
 		} catch (error) {
 			console.error("Error saving changes:", error);
-
-			notifications.show({
-				message: "Error saving changes.",
-				color: "red",
-			});
-
+			notifications.show({ message: "Error saving changes.", color: "red" });
+		} finally {
 			setLoading(false);
 		}
 	};
@@ -165,62 +302,187 @@ export default function KeyValuesForm({ project }: InputProps) {
 	const rows = form.values.fields.map((field, index) => {
 		const isFirstField = index === 0;
 		const isMarked = field.markedForDeletion;
+		const path = `fields.${index}`;
+		const offset = isFirstField ? LABEL_OFFSET : 0;
 
 		return (
-			<Group
-				key={field.id ?? `new-${index}`}
-				gap="sm"
-				mt="xs"
-				align="center"
-				justify="space-between"
-				wrap="nowrap"
-				style={{ width: "100%" }}
-			>
-				<Box pt={isFirstField ? 22 : 0}>
-					<Switch
-						disabled={isMarked}
-						{...form.getInputProps(`fields.${index}.enabled`, {
-							type: "checkbox",
-						})}
-					/>
-				</Box>
+			<Box key={field.uid} mt="xs">
+				<Group
+					gap="sm"
+					align="flex-start"
+					justify="space-between"
+					wrap="nowrap"
+				>
+					<Box pt={offset + 8}>
+						<Switch
+							disabled={isMarked}
+							{...form.getInputProps(`${path}.enabled`, { type: "checkbox" })}
+						/>
+					</Box>
 
-				<Flex gap="sm" style={{ flex: 1 }}>
-					<TextInput
-						label={isFirstField ? "Label" : undefined}
-						placeholder="Label"
-						disabled={isMarked}
-						{...form.getInputProps(`fields.${index}.label`)}
-						style={{ flex: 1 }}
-					/>
-					<TextInput
-						label={isFirstField ? "Key" : undefined}
-						placeholder="Key"
-						disabled={isMarked}
-						{...form.getInputProps(`fields.${index}.key`)}
-						style={{ flex: 1 }}
-					/>
-					<PasswordInput
-						label={isFirstField ? "Value" : undefined}
-						placeholder="Value"
-						disabled={isMarked}
-						{...form.getInputProps(`fields.${index}.value`)}
-						style={{ flex: 1 }}
-					/>
-				</Flex>
+					<Flex gap="sm" style={{ flex: 1 }} align="flex-start">
+						<TextInput
+							label={isFirstField ? "Label" : undefined}
+							placeholder="Label"
+							disabled={isMarked}
+							{...form.getInputProps(`${path}.label`)}
+							style={{ flex: 1 }}
+						/>
+						<TextInput
+							label={isFirstField ? "Key" : undefined}
+							placeholder="Key"
+							disabled={isMarked}
+							{...form.getInputProps(`${path}.key`)}
+							style={{ flex: 1 }}
+						/>
+						<Select
+							label={isFirstField ? "Type" : undefined}
+							data={TYPE_OPTIONS}
+							value={field.type}
+							onChange={(v) => v && changeType(index, v as ValueType)}
+							allowDeselect={false}
+							disabled={isMarked}
+							w={110}
+						/>
+						{field.type === "object" ? (
+							<Stack gap={4} style={{ flex: 1 }}>
+								{isFirstField && (
+									<Text size="sm" fw={500}>
+										Value
+									</Text>
+								)}
+								<Flex h={36} align="center">
+									<Text size="sm" c="dimmed">
+										{field.children.length}{" "}
+										{field.children.length === 1 ? "field" : "fields"}
+									</Text>
+								</Flex>
+							</Stack>
+						) : (
+							<ScalarInput
+								type={field.type}
+								value={field.value}
+								secret={field.secret}
+								label={isFirstField ? "Value" : undefined}
+								disabled={isMarked}
+								error={form.errors[`${path}.value`]}
+								onChange={(v) => form.setFieldValue(`${path}.value`, v)}
+							/>
+						)}
+					</Flex>
 
-				<Box pt={isFirstField ? 22 : 0}>
-					<ActionIcon
-						variant="subtle"
-						color="black"
-						onClick={() =>
-							isMarked ? restoreField(index) : removeField(index)
-						}
+					<Box pt={offset + 5} w={28}>
+						{field.type === "string" && (
+							<Tooltip
+								label={field.secret ? "Secret: value hidden" : "Mark as secret"}
+							>
+								<ActionIcon
+									variant="subtle"
+									color="black"
+									disabled={isMarked}
+									onClick={() =>
+										form.setFieldValue(`${path}.secret`, !field.secret)
+									}
+									aria-label="Toggle secret"
+								>
+									{field.secret ? (
+										<IconLock size={18} />
+									) : (
+										<IconLockOpen size={18} />
+									)}
+								</ActionIcon>
+							</Tooltip>
+						)}
+					</Box>
+
+					<Box pt={offset + 5}>
+						<ActionIcon
+							variant="subtle"
+							color="black"
+							onClick={() =>
+								isMarked
+									? form.setFieldValue(`${path}.markedForDeletion`, false)
+									: removeField(index)
+							}
+							aria-label={isMarked ? "Restore field" : "Remove field"}
+						>
+							{isMarked ? <IconRestore size={18} /> : <IconX size={18} />}
+						</ActionIcon>
+					</Box>
+				</Group>
+
+				{field.type === "object" && (
+					<Stack
+						gap="xs"
+						mt="xs"
+						ml={52}
+						mr={80}
+						pl="sm"
+						style={{ borderLeft: "2px solid var(--mantine-color-gray-3)" }}
 					>
-						{isMarked ? <IconRestore size={18} /> : <IconX size={18} />}
-					</ActionIcon>
-				</Box>
-			</Group>
+						{field.children.map((sub, subIndex) => {
+							const subPath = `${path}.children.${subIndex}`;
+							return (
+								<Group key={sub.uid} gap="sm" wrap="nowrap" align="flex-start">
+									<TextInput
+										placeholder="Key"
+										disabled={isMarked}
+										{...form.getInputProps(`${subPath}.key`)}
+										style={{ flex: 1 }}
+									/>
+									<Select
+										data={SCALAR_TYPE_OPTIONS}
+										value={sub.type}
+										onChange={(v) =>
+											v && changeSubType(index, subIndex, v as ScalarType)
+										}
+										allowDeselect={false}
+										disabled={isMarked}
+										w={110}
+									/>
+									<ScalarInput
+										type={sub.type}
+										value={sub.value}
+										disabled={isMarked}
+										error={form.errors[`${subPath}.value`]}
+										onChange={(v) => form.setFieldValue(`${subPath}.value`, v)}
+									/>
+									<Box pt={5}>
+										<ActionIcon
+											variant="subtle"
+											color="black"
+											disabled={isMarked}
+											onClick={() =>
+												form.removeListItem(`${path}.children`, subIndex)
+											}
+											aria-label="Remove sub-field"
+										>
+											<IconX size={16} />
+										</ActionIcon>
+									</Box>
+								</Group>
+							);
+						})}
+
+						<Box>
+							<Button
+								size="compact-xs"
+								variant="subtle"
+								leftSection={<IconPlus size={14} />}
+								disabled={isMarked}
+								onClick={() => addSubField(index)}
+							>
+								Add field to {field.key || "object"}
+							</Button>
+						</Box>
+						{form.errors[`${path}.value`] && (
+							<Text size="xs" c="red">
+								{form.errors[`${path}.value`]}
+							</Text>
+						)}
+					</Stack>
+				)}
+			</Box>
 		);
 	});
 
