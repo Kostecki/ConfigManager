@@ -43,9 +43,7 @@ export default function EditProject({ project }: InputProps) {
 
 		const formData = new FormData();
 		formData.append("projectName", formValues.projectName);
-		if (formValues.repoLink) {
-			formData.append("repoLink", formValues.repoLink);
-		}
+		formData.append("repoLink", formValues.repoLink ?? "");
 		formData.append("batteryProject", String(formValues.batteryProject));
 
 		fetcher.submit(formData, {
