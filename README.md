@@ -1,82 +1,68 @@
-# Welcome to React Router!
+# Config Manager
 
-A modern, production-ready template for building full-stack React applications using React Router.
+Stores configuration for my microcontroller projects. Devices fetch their config as JSON, report in, and battery-powered ones send voltage readings, which the UI graphs.
 
-[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz.svg)](https://stackblitz.com/github/remix-run/react-router-templates/tree/main/default)
+## Config entries
 
-## Features
+Each project has a list of entries with a key, a type and a value:
 
-- 🚀 Server-side rendering
-- ⚡️ Hot Module Replacement (HMR)
-- 📦 Asset bundling and optimization
-- 🔄 Data loading and mutations
-- 🔒 TypeScript by default
-- 📖 [React Router docs](https://reactrouter.com/)
+| Type    | Device gets                         |
+| ------- | ----------------------------------- |
+| Text    | `"value"`                           |
+| Number  | `20`, `0.75`                        |
+| Boolean | `true` / `false`                    |
+| Object  | `{ "color": "#ff0000", "width": 20 }`: named, typed sub-fields |
 
-## Getting Started
+Disabled entries are left out of the device JSON. Marking a text entry as secret only hides it in the UI; devices still get the value.
 
-### Installation
+## API
 
-Install the dependencies:
+There's no authentication: the app is meant for a trusted LAN only.
 
-```bash
-npm install
+| Method | Path                            | Purpose                                             |
+| ------ | ------------------------------- | --------------------------------------------------- |
+| GET    | `/api/kv/:projectId`            | Device config as a flat JSON object (enabled entries) |
+| POST   | `/api/projects/:projectId/ping` | Device check-in; updates "Last Seen"                |
+| POST   | `/api/voltages/:projectId`      | Voltage reading: `{ "reading": 3.92 }`              |
+| GET    | `/api/voltages/:projectId`      | All readings, oldest first                          |
+| PUT    | `/api/projects/:projectId/config` | Replace a project's entries (used by the UI)      |
+
+Example device config:
+
+```json
+{ "mqtt-broker": "mqtt.lan", "on-interval": 10000, "led": { "color": "#ff0000", "width": 20 } }
 ```
 
-### Development
+## Development
 
-Start the development server with HMR:
+Node comes from `mise.toml`, the package manager is pnpm.
 
 ```bash
-npm run dev
+mise install
+pnpm install
+pnpm dev   # http://localhost:5173, needs a .env (below)
 ```
 
-Your application will be available at `http://localhost:5173`.
-
-## Building for Production
-
-Create a production build:
+`.env` needs:
 
 ```bash
-npm run build
+DATABASE_PATH="app/database/data.db"
+MIGRATIONS_PATH="app/database/migrations"
+```
+
+Other scripts: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`.
+
+### Database
+
+SQLite through Drizzle. Migrations are applied automatically when the app starts.
+
+After changing `app/database/schema.server.ts`:
+
+```bash
+pnpm generate   # writes a new migration to app/database/migrations
+pnpm migrate    # applies it to the local database
 ```
 
 ## Deployment
 
-### Docker Deployment
-
-To build and run using Docker:
-
-```bash
-docker build -t my-app .
-
-# Run the container
-docker run -p 3000:3000 my-app
-```
-
-The containerized application can be deployed to any platform that supports Docker, including:
-
-- AWS ECS
-- Google Cloud Run
-- Azure Container Apps
-- Digital Ocean App Platform
-- Fly.io
-- Railway
-
-### DIY Deployment
-
-If you're familiar with deploying Node applications, the built-in app server is production-ready.
-
-Make sure to deploy the output of `npm run build`
-
-```
-├── package.json
-├── package-lock.json (or pnpm-lock.yaml, or bun.lockb)
-├── build/
-│   ├── client/    # Static assets
-│   └── server/    # Server-side code
-```
-
----
-
-Built with ❤️ using React Router.
+Pushes to `main` run the checks, then build and push `ghcr.io/kostecki/config-manager`. `compose.yaml` runs it with the database in a volume at `/data`.
