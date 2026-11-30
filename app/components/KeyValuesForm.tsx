@@ -2,6 +2,7 @@ import {
 	ActionIcon,
 	Box,
 	Button,
+	ColorSwatch,
 	Flex,
 	Group,
 	NumberInput,
@@ -69,6 +70,9 @@ const TYPE_OPTIONS: { value: ValueType; label: string }[] = [
 const SCALAR_TYPE_OPTIONS = TYPE_OPTIONS.filter((o) => o.value !== "object");
 
 const LABEL_OFFSET = 22;
+
+/** #rgb, #rgba, #rrggbb or #rrggbbaa */
+const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
 // React keys for form rows; only need to be unique within the page.
 // Not crypto.randomUUID(): browsers only provide it on HTTPS or localhost.
@@ -162,6 +166,8 @@ function ScalarInput({
 	}
 
 	const Input = secret ? PasswordInput : TextInput;
+	// A small preview when the value is a hex color; never for secrets, which are hidden
+	const color = !secret && HEX_COLOR.test(value.trim()) ? value.trim() : null;
 	return (
 		<Input
 			label={label}
@@ -170,6 +176,16 @@ function ScalarInput({
 			error={error}
 			value={value}
 			onChange={(e) => onChange(e.currentTarget.value)}
+			rightSection={
+				color && (
+					<ColorSwatch
+						color={color}
+						size={14}
+						aria-label={`Color ${color}`}
+					/>
+				)
+			}
+			rightSectionPointerEvents="none"
 			style={{ flex: 1 }}
 		/>
 	);
