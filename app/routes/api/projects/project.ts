@@ -10,20 +10,21 @@ export async function action({ request, params }: Route.ActionArgs) {
     case "PATCH": {
       const formData = await request.formData();
       const projectName = formData.get("projectName")?.toString();
-      const repoLink = formData.get("repoLink")?.toString();
+      const repoLink = formData.get("repoLink")?.toString().trim();
       const batteryProject = formData.get("batteryProject") === "true";
 
       const projectUpdate = {
         id: parsedProjectId,
         name: projectName || undefined,
-        repoLink: repoLink || undefined,
+        // Sent but empty clears the link; not sent leaves it unchanged
+        repoLink: repoLink === undefined ? undefined : repoLink || null,
         batteryProject,
       };
 
       return await editProject(projectUpdate);
     }
     case "DELETE": {
-      return await deleteProject(parsedProjectId);
+      return deleteProject(parsedProjectId);
     }
   }
 }

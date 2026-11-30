@@ -22,6 +22,10 @@ export const keyValuePairs = sqliteTable("key_value_pairs", {
   label: text("label").notNull(),
   key: text("key").notNull(),
   value: text("value").notNull(),
+  type: text("type", { enum: ["string", "number", "boolean", "object"] })
+    .notNull()
+    .default("string"),
+  secret: integer("secret", { mode: "boolean" }).notNull().default(false),
   enabled: integer("enabled", { mode: "boolean" }).default(false),
   createdAt: text("created_at")
     .notNull()
