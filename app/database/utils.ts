@@ -210,7 +210,7 @@ export const getVoltageReadings = async (projectId: number) => {
   }
 };
 
-export const createVoltageReadings = async (data: InsertVoltages) => {
+export const createVoltageReading = async (data: InsertVoltages) => {
   try {
     await db.insert(voltages).values(data);
 
