@@ -10,3 +10,25 @@ services:
     volumes:
       - ${DATA_DIR:-.}/data/database:/data
       - /etc/localtime:/etc/localtime:ro
+
+  # Drizzle Gateway: browse and edit the database at http://<host>:${DRIZZLE_PORT}.
+  # Add a SQLite connection to /data/data.db in its UI. Keep the port off the public internet.
+  # Runs as the app's user (1000), so SQLite journal files it creates stay writable by the
+  # app. Its store folder must exist and be owned by 1000:1000 before the first start:
+  #   sudo mkdir -p "$DATA_DIR/data/drizzle-gateway" && sudo chown 1000:1000 "$DATA_DIR/data/drizzle-gateway"
+  drizzle-gateway:
+    image: ghcr.io/drizzle-team/gateway:1.8.0
+    restart: unless-stopped
+    container_name: config-manager-drizzle-gateway
+    hostname: config-manager-drizzle-gateway
+    user: "1000:1000"
+    ports:
+      - ${DRIZZLE_PORT:-4983}:4983
+    environment:
+      PORT: 4983
+      STORE_PATH: /app
+      MASTERPASS: ${DRIZZLE_GATEWAY_MASTERPASS}
+    volumes:
+      # Read-write: editing needs it, and SQLite writes a journal file next to the database
+      - ${DATA_DIR:-.}/data/database:/data
+      - ${DATA_DIR:-.}/data/drizzle-gateway:/app
