@@ -22,12 +22,11 @@ import {
 	IconRestore,
 	IconX,
 } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRevalidator } from "react-router";
 
 import type {
 	SelectKeyValuePairs,
-	SelectProjects,
 	SelectProjectsFull,
 } from "~/database/schema.types";
 import {
@@ -42,7 +41,7 @@ import {
 } from "~/utils/config-values";
 
 type InputProps = {
-	project: SelectProjects | SelectProjectsFull;
+	project: SelectProjectsFull;
 };
 
 type FormSubField = SubField & { uid: string };
@@ -177,19 +176,26 @@ export default function KeyValuesForm({ project }: InputProps) {
 	const [loading, setLoading] = useState(false);
 	const { revalidate } = useRevalidator();
 
-	const keyValuePairs =
-		"keyValuePairs" in project ? project.keyValuePairs : undefined;
+	const { keyValuePairs } = project;
 
 	const form = useForm<{ fields: FormField[] }>({
-		initialValues: {
-			fields: (keyValuePairs ?? []).map(toFormField),
-		},
+		initialValues: { fields: keyValuePairs.map(toFormField) },
 	});
 
-	if (!keyValuePairs) {
-		console.warn("No keyValuePairs found in project:", project);
-		return null;
-	}
+	/** Replaces the form's contents with saved rows; they become the clean state. */
+	const loadRows = (rows: SelectKeyValuePairs[]) => {
+		const values = { fields: rows.map(toFormField) };
+		form.setValues(values);
+		form.setInitialValues(values);
+		form.resetDirty(values);
+	};
+
+	// Pick up refreshed data (refresh button, revalidation after a save), but
+	// never throw away unsaved edits
+	// biome-ignore lint/correctness/useExhaustiveDependencies: run only when the data changes; form and loadRows are new every render
+	useEffect(() => {
+		if (!form.isDirty()) loadRows(keyValuePairs);
+	}, [keyValuePairs]);
 
 	const addField = () => {
 		form.insertListItem("fields", {
@@ -281,10 +287,7 @@ export default function KeyValuesForm({ project }: InputProps) {
 				throw new Error(result.message ?? "Failed to save config");
 			}
 
-			form.setValues({
-				fields: (result.rows as SelectKeyValuePairs[]).map(toFormField),
-			});
-			form.resetDirty();
+			loadRows(result.rows as SelectKeyValuePairs[]);
 			revalidate();
 
 			notifications.show({
