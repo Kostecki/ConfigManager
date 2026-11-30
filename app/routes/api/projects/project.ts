@@ -24,7 +24,7 @@ export async function action({ request, params }: Route.ActionArgs) {
       return await editProject(projectUpdate);
     }
     case "DELETE": {
-      return await deleteProject(parsedProjectId);
+      return deleteProject(parsedProjectId);
     }
   }
 }

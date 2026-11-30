@@ -25,12 +25,13 @@ export default function DeleteProject({ projectId }: InputProps) {
 		setLoading(true);
 
 		try {
-			await fetch(`/api/projects/${projectId}`, {
+			const res = await fetch(`/api/projects/${projectId}`, {
 				method: "DELETE",
-				headers: {
-					"Content-Type": "application/json",
-				},
 			});
+			const result = await res.json();
+			if (!res.ok || result.status !== "success") {
+				throw new Error(result.message ?? "Failed to delete project");
+			}
 
 			notifications.show({
 				message: "Project deleted successfully!",

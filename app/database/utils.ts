@@ -89,11 +89,15 @@ export const editProject = async (projectUpdate: ProjectUpdate) => {
   }
 };
 
-export const deleteProject = async (projectId: number) => {
+export const deleteProject = (projectId: number) => {
   try {
-    await deleteKeyValuePairs(projectId);
-    await deleteVoltageReadings(projectId);
-    await db.delete(projects).where(eq(projects.id, projectId));
+    db.transaction((tx) => {
+      tx.delete(keyValuePairs)
+        .where(eq(keyValuePairs.projectId, projectId))
+        .run();
+      tx.delete(voltages).where(eq(voltages.projectId, projectId)).run();
+      tx.delete(projects).where(eq(projects.id, projectId)).run();
+    });
 
     return {
       status: "success",
@@ -191,22 +195,6 @@ export const saveKeyValuePairs = (projectId: number, fields: FieldInput[]) => {
   }
 };
 
-export const deleteKeyValuePairs = async (projectId: number) => {
-  try {
-    await db
-      .delete(keyValuePairs)
-      .where(eq(keyValuePairs.projectId, projectId));
-
-    return {
-      status: "success",
-      message: "Key-value pairs deleted successfully.",
-    };
-  } catch (error) {
-    console.error("Error deleting key-value pairs:", error);
-    return { status: "error", message: "Error deleting key-value pairs." };
-  }
-};
-
 export const getVoltageReadings = async (projectId: number) => {
   try {
     const voltagesData = await db
@@ -233,19 +221,5 @@ export const createVoltageReadings = async (data: InsertVoltages) => {
   } catch (error) {
     console.error("Error creating voltage readings:", error);
     return { status: "error", message: "Error creating voltage readings." };
-  }
-};
-
-export const deleteVoltageReadings = async (projectId: number) => {
-  try {
-    await db.delete(voltages).where(eq(voltages.projectId, projectId));
-
-    return {
-      status: "success",
-      message: "Voltage readings deleted successfully.",
-    };
-  } catch (error) {
-    console.error("Error deleting voltage readings:", error);
-    return { status: "error", message: "Error deleting voltage readings." };
   }
 };
