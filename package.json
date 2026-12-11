@@ -1,7 +1,7 @@
 {
   "name": "config-manager",
   "private": true,
-  "packageManager": "pnpm@12.27.0",
+  "packageManager": "pnpm@12.28.0",
   "type": "module",
   "scripts": {
     "build": "react-router build",
@@ -22,7 +22,7 @@
     "@mantine/notifications": "9.9.0",
     "@react-router/node": "8.5.3",
     "@react-router/serve": "8.5.3",
-    "@tabler/icons-react": "3.55.0",
+    "@tabler/icons-react": "3.56.0",
     "better-sqlite3": "13.2.0",
     "dayjs": "1.11.23",
     "dotenv": "18.0.10",
