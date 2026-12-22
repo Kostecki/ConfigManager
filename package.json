@@ -22,7 +22,7 @@
     "@mantine/notifications": "9.9.1",
     "@react-router/node": "8.5.5",
     "@react-router/serve": "8.5.5",
-    "@tabler/icons-react": "3.59.0",
+    "@tabler/icons-react": "3.60.0",
     "better-sqlite3": "13.2.0",
     "dayjs": "1.11.23",
     "dotenv": "18.0.10",
