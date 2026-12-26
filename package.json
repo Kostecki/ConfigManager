@@ -34,7 +34,7 @@
     "recharts": "3.11.3"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@react-router/dev": "8.5.5",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "26.6.12",
